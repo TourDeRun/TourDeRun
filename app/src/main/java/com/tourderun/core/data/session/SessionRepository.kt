@@ -25,6 +25,15 @@ interface SessionRepository {
     /** [loadError] 뒤 `users` 리스너를 다시 붙인다. */
     fun retry() {}
 
+    /**
+     * TEAM-06 팀장이 나를 내보내서 이 기기가 팀 정보를 비웠으면 true. 스스로 나간 경우·팀이 지워진 경우에는 켜지지 않는다.
+     * 팀 시작 화면(S03)이 "팀에서 내보내졌어요"를 한 번 보이고 [consumeKickedNotice]로 끈다(11/29 QA).
+     */
+    val kickedNotice: StateFlow<Boolean> get() = NO_KICKED_NOTICE
+
+    /** [kickedNotice]를 보여 줬으면 끈다. */
+    fun consumeKickedNotice() {}
+
     /** S01: Credential Manager가 준 구글 ID 토큰으로 로그인한다. 온라인 필수. */
     suspend fun signInWithGoogle(idToken: String): Result<Unit>
 
@@ -57,3 +66,6 @@ data class MyStats(val totalM: Long, val runCount: Long) {
 
 /** 실패를 내지 않는 구현(가짜·테스트)의 [SessionRepository.loadError] 기본값. */
 private val NO_LOAD_ERROR: StateFlow<DataError?> = MutableStateFlow<DataError?>(null).asStateFlow()
+
+/** 내보내짐을 알리지 않는 구현(가짜·테스트)의 [SessionRepository.kickedNotice] 기본값. */
+private val NO_KICKED_NOTICE: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()

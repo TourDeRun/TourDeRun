@@ -8,7 +8,8 @@ import com.tourderun.core.data.DataError
 import com.tourderun.core.data.Loaded
 import com.tourderun.core.data.firestore.toDataError
 import com.tourderun.core.data.run.RunActivity
-import com.tourderun.core.ui.blockedMessageRes
+import com.tourderun.core.ui.team.LeaveUiState
+import com.tourderun.core.ui.team.TeamLeaveController
 import com.tourderun.core.data.firestore.TeamDto
 import com.tourderun.core.data.firestore.TeamMemberDto
 import com.tourderun.core.data.session.SessionRepository
@@ -32,7 +33,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -59,9 +59,21 @@ class TeamViewModel @Inject constructor(
     private val runActivity: RunActivity,
 ) : ViewModel() {
 
-    private val _leave = MutableStateFlow(LeaveUiState())
+    private val _events = Channel<TeamEvent>(Channel.BUFFERED)
+    val events: Flow<TeamEvent> = _events.receiveAsFlow()
+
+    /** TEAM-07 나가기. 판정·상태는 프로필(S13)과 같은 [TeamLeaveController]. */
+    private val leaveController = TeamLeaveController(
+        scope = viewModelScope,
+        session = session,
+        teamRepository = teamRepository,
+        runActivity = runActivity,
+        onMessage = { _events.send(TeamEvent.ShowMessage(it)) },
+        onLeft = { _events.trySend(TeamEvent.Left) },
+    )
+
     /** TEAM-07 나가기 확인 창·진행 상태. */
-    val leave: StateFlow<LeaveUiState> = _leave.asStateFlow()
+    val leave: StateFlow<LeaveUiState> = leaveController.state
 
     private val _kick = MutableStateFlow(KickUiState())
     /** TEAM-06 내보내기 확인 창·진행 상태. */
@@ -71,19 +83,11 @@ class TeamViewModel @Inject constructor(
     /** TEAM-08 팀장 넘기기 확인 창·진행 상태. */
     val handOver: StateFlow<HandOverUiState> = _handOver.asStateFlow()
 
-    private val _events = Channel<TeamEvent>(Channel.BUFFERED)
-    val events: Flow<TeamEvent> = _events.receiveAsFlow()
-
     fun onAction(action: TeamAction) {
         when (action) {
-            // RUN-02: 저장소를 지금 읽은 값으로 판단한다(미리 받아 둔 값은 첫 조회 전 null일 수 있다, #132 리뷰)
-            TeamAction.LeaveClick -> viewModelScope.launch {
-                val reason = runActivity.busyReason.first()
-                if (reason != null) _events.send(TeamEvent.ShowMessage(reason.blockedMessageRes()))
-                else _leave.update { it.copy(showConfirm = true, errorRes = null) }
-            }
-            TeamAction.LeaveDismiss -> _leave.update { if (it.isLeaving) it else LeaveUiState() }
-            TeamAction.LeaveConfirm -> leaveTeam()
+            TeamAction.LeaveClick -> leaveController.click()
+            TeamAction.LeaveDismiss -> leaveController.dismiss()
+            TeamAction.LeaveConfirm -> leaveController.confirm()
             is TeamAction.KickClick -> _kick.value = KickUiState(target = action.member)
             TeamAction.KickDismiss -> _kick.update { if (it.isKicking) it else KickUiState() }
             TeamAction.KickConfirm -> kickMember()
@@ -123,31 +127,6 @@ class TeamViewModel @Inject constructor(
                 .onSuccess { _kick.value = KickUiState() }   // 목록은 리스너가 바로 바꾼다
                 .onFailure { error ->
                     _kick.update { it.copy(isKicking = false, errorRes = kickErrorRes(error.toDataError())) }
-                }
-        }
-    }
-
-    private fun leaveTeam() {
-        if (_leave.value.isLeaving) return
-        val state = session.state.value
-        val uid = state.uid ?: return
-        val teamId = state.teamId ?: return
-        _leave.update { it.copy(isLeaving = true, errorRes = null) }
-        viewModelScope.launch {
-            // 확인 창이 열린 사이 러닝이 시작·저장 대기가 됐을 수 있어 실행 직전에 다시 본다
-            val reason = runActivity.busyReason.first()
-            if (reason != null) {
-                _leave.value = LeaveUiState()
-                _events.send(TeamEvent.ShowMessage(reason.blockedMessageRes()))
-                return@launch
-            }
-            teamRepository.leaveTeam(uid, teamId)
-                .onSuccess {
-                    _leave.value = LeaveUiState()
-                    _events.trySend(TeamEvent.Left)
-                }
-                .onFailure { error ->
-                    _leave.update { it.copy(isLeaving = false, errorRes = leaveErrorRes(error.toDataError())) }
                 }
         }
     }
@@ -252,13 +231,6 @@ internal fun teamUiState(
     )
 }
 
-/** TEAM-07 나가기 확인 창 상태. */
-data class LeaveUiState(
-    val showConfirm: Boolean = false,
-    val isLeaving: Boolean = false,
-    val errorRes: Int? = null,
-)
-
 sealed interface TeamAction {
     data class KickClick(val member: MemberUi) : TeamAction
     data class HandOverClick(val member: MemberUi) : TeamAction
@@ -277,12 +249,6 @@ sealed interface TeamEvent {
 
     /** 한 번만 보여 줄 안내 (RUN-02 러닝 중이라 막힘 등). */
     data class ShowMessage(val messageRes: Int) : TeamEvent
-}
-
-/** 나가기 실패 → 문구. 트랜잭션이라 연결 문제면 다시 시도를 권한다. */
-internal fun leaveErrorRes(error: DataError): Int = when (error) {
-    DataError.Unavailable -> R.string.team_leave_error_network
-    DataError.PermissionDenied, DataError.Other -> R.string.team_leave_error_failed
 }
 
 /** TEAM-06 내보내기 확인 창 상태. [target]이 null이면 창이 닫혀 있다. */

@@ -1,6 +1,8 @@
 package com.tourderun.feature.auth.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,54 +88,57 @@ fun TermsScreen(
         TdrTopBar(onBack = onBack) {
             Text(stringResource(R.string.terms_step), style = type.caption, color = colors.inkMuted)
         }
-        Column(
-            Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(top = TdrSpacing.s5),
-            verticalArrangement = Arrangement.spacedBy(TdrSpacing.s5),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(TdrSpacing.s15)) {
-                Text(stringResource(R.string.terms_title), style = type.titleLg)
-                Text(stringResource(R.string.terms_subtitle), style = type.bodySm, color = colors.inkMuted)
-            }
-
-            // 전체 동의
-            Row(
+        // 끝까지 끌었을 때 글자가 늘어나 보이는 스트레치 오버스크롤을 끈다(11/29 QA). 스크롤은 그대로
+        NoOverscroll {
+            Column(
                 Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .clip(TdrShapes.md)
-                    .background(if (uiState.allAgreed) colors.brandSoft else colors.bgSubtle)
-                    .toggleable(value = uiState.allAgreed, role = Role.Checkbox, onValueChange = { onToggleAll() })
-                    .padding(horizontal = TdrSpacing.s4),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(TdrSpacing.s3),
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = TdrSpacing.s5),
+                verticalArrangement = Arrangement.spacedBy(TdrSpacing.s5),
             ) {
-                Box(
+                Column(verticalArrangement = Arrangement.spacedBy(TdrSpacing.s15)) {
+                    Text(stringResource(R.string.terms_title), style = type.titleLg)
+                    Text(stringResource(R.string.terms_subtitle), style = type.bodySm, color = colors.inkMuted)
+                }
+
+                // 전체 동의
+                Row(
                     Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(if (uiState.allAgreed) colors.brand else colors.borderControl),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clip(TdrShapes.md)
+                        .background(if (uiState.allAgreed) colors.brandSoft else colors.bgSubtle)
+                        .toggleable(value = uiState.allAgreed, role = Role.Checkbox, onValueChange = { onToggleAll() })
+                        .padding(horizontal = TdrSpacing.s4),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(TdrSpacing.s3),
                 ) {
-                    Icon(TdrIcons.CheckBold, contentDescription = null, tint = colors.inkOnBrand, modifier = Modifier.size(14.dp))
+                    Box(
+                        Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(if (uiState.allAgreed) colors.brand else colors.borderControl),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(TdrIcons.CheckBold, contentDescription = null, tint = colors.inkOnBrand, modifier = Modifier.size(14.dp))
+                    }
+                    Text(stringResource(R.string.terms_all), style = type.subtitle.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold))
                 }
-                Text(stringResource(R.string.terms_all), style = type.subtitle.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold))
-            }
 
-            Column(verticalArrangement = Arrangement.spacedBy(TdrSpacing.s1)) {
-                TermsItem.entries.forEach { item ->
-                    TermsRow(
-                        item = item,
-                        checked = item in uiState.agreed,
-                        onToggle = { onToggle(item) },
-                        onView = { onViewTerms(item) },
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(TdrSpacing.s1)) {
+                    TermsItem.entries.forEach { item ->
+                        TermsRow(
+                            item = item,
+                            checked = item in uiState.agreed,
+                            onToggle = { onToggle(item) },
+                            onView = { onViewTerms(item) },
+                        )
+                    }
                 }
-            }
 
-            PrivacySummary()
+                PrivacySummary()
+            }
         }
         Spacer(Modifier.height(TdrSpacing.s4))
         TdrButton(
@@ -225,12 +231,14 @@ fun TermsDetailDialog(item: TermsItem, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text(stringResource(item.labelRes), style = type.title) },
         text = {
-            Text(
-                stringResource(item.bodyRes),
-                style = type.body,
-                color = colors.ink,
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-            )
+            NoOverscroll {
+                Text(
+                    stringResource(item.bodyRes),
+                    style = type.body,
+                    color = colors.ink,
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
@@ -240,6 +248,13 @@ fun TermsDetailDialog(item: TermsItem, onDismiss: () -> Unit) {
         containerColor = colors.bgSurface,
         shape = TdrShapes.lg,
     )
+}
+
+/** 안쪽 스크롤에서 스트레치 오버스크롤 효과를 끈다. 약관 화면·전문 보기에서만 쓴다. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun NoOverscroll(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalOverscrollConfiguration provides null, content = content)
 }
 
 @Preview(widthDp = 390, heightDp = 844, name = "약관 전문")

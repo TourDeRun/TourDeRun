@@ -50,24 +50,77 @@ class RunUiStateTest {
     }
 
     @Test fun `일시정지 중 확인 창 요청 → 측정 화면 위에 짧은 러닝 확인 창`() {
-        val ui = runScreenUiState(RunState(phase = RunPhase.PAUSED, distanceM = 50.0, movingSec = 30), team, emptyList(), tooShortPrompt = true)
+        val ui = runScreenUiState(RunState(phase = RunPhase.PAUSED, distanceM = 50.0, movingSec = 30), team, emptyList(), StopPrompt.TOO_SHORT)
         assertTrue((ui as RunScreenUiState.Running).tooShortPrompt)
     }
 
     @Test fun `측정 중에는 확인 창 요청이 있어도 보이지 않는다`() {
-        val ui = runScreenUiState(RunState(phase = RunPhase.RUNNING), team, emptyList(), tooShortPrompt = true)
+        val ui = runScreenUiState(RunState(phase = RunPhase.RUNNING), team, emptyList(), StopPrompt.TOO_SHORT)
         assertFalse((ui as RunScreenUiState.Running).tooShortPrompt)
     }
 
     @Test fun `기준 미달인 채 종료된 러닝 → 일시정지 화면 + 확인 창`() {
-        val ui = runScreenUiState(RunState(phase = RunPhase.FINISHED, distanceM = 50.0, movingSec = 30), team, emptyList(), tooShortPrompt = false)
+        val ui = runScreenUiState(RunState(phase = RunPhase.FINISHED, distanceM = 50.0, movingSec = 30), team, emptyList(), StopPrompt.NONE)
         val running = ui as RunScreenUiState.Running
         assertTrue(running.tooShortPrompt)
         assertTrue(running.running.isPaused)
     }
 
     @Test fun `기준을 넘겨 종료된 러닝 → 결과 보기 안내`() {
-        val ui = runScreenUiState(RunState(phase = RunPhase.FINISHED, distanceM = 150.0, movingSec = 90), team, emptyList(), tooShortPrompt = false)
+        val ui = runScreenUiState(RunState(phase = RunPhase.FINISHED, distanceM = 150.0, movingSec = 90), team, emptyList(), StopPrompt.NONE)
         assertNotNull(ui as? RunScreenUiState.Finished)
+    }
+
+    // ── 11/29 QA: 종료 확인 창과 "계속 달리기" ──
+
+    @Test fun `일시정지 중 기준 미달에서 종료 → 짧은 러닝 확인 창`() {
+        assertEquals(StopPrompt.TOO_SHORT, stopPromptOnStop(RunState(phase = RunPhase.PAUSED, distanceM = 50.0, movingSec = 30)))
+    }
+
+    @Test fun `일시정지 중 기준을 넘겨 종료 → 바로 끝내지 않고 종료 확인 창`() {
+        assertEquals(StopPrompt.CONFIRM_FINISH, stopPromptOnStop(RunState(phase = RunPhase.PAUSED, distanceM = 150.0, movingSec = 90)))
+    }
+
+    @Test fun `측정 중에는 종료를 눌러도 창이 없다`() {
+        assertEquals(StopPrompt.NONE, stopPromptOnStop(RunState(phase = RunPhase.RUNNING, distanceM = 150.0, movingSec = 90)))
+    }
+
+    @Test fun `종료 확인 창 요청 → 측정 화면 위에 종료 확인 창, 짧은 러닝 창은 없음`() {
+        val ui = runScreenUiState(RunState(phase = RunPhase.PAUSED, distanceM = 150.0, movingSec = 90), team, emptyList(), StopPrompt.CONFIRM_FINISH)
+        val running = ui as RunScreenUiState.Running
+        assertTrue(running.finishPrompt)
+        assertFalse(running.tooShortPrompt)
+        assertTrue(running.running.isPaused)
+    }
+
+    @Test fun `일시정지 중 계속 달리기 → 일시정지 그대로`() {
+        assertEquals(ContinueAction.STAY_PAUSED, continueActionFor(RunPhase.PAUSED))
+    }
+
+    @Test fun `계속 달리기 뒤 창을 닫으면 일시정지 화면만 남는다`() {
+        // continueRun은 창을 NONE으로 되돌린다. 매니저 상태는 PAUSED 그대로
+        val ui = runScreenUiState(RunState(phase = RunPhase.PAUSED, distanceM = 150.0, movingSec = 90), team, emptyList(), StopPrompt.NONE)
+        val running = ui as RunScreenUiState.Running
+        assertTrue(running.running.isPaused)
+        assertFalse(running.finishPrompt)
+        assertFalse(running.tooShortPrompt)
+    }
+
+    @Test fun `기준 미달인 채 종료로 복구된 러닝의 계속 달리기 → 다시 시작`() {
+        assertEquals(ContinueAction.RESUME, continueActionFor(RunPhase.FINISHED))
+    }
+
+    @Test fun `종료를 확인하고 결과 화면으로 넘어가는 중 → 저장하지 않은 러닝 화면 대신 일시정지 화면`() {
+        val ui = runScreenUiState(
+            RunState(phase = RunPhase.FINISHED, distanceM = 150.0, movingSec = 90),
+            team,
+            emptyList(),
+            StopPrompt.NONE,
+            openingResult = true,
+        )
+        val running = ui as RunScreenUiState.Running
+        assertTrue(running.running.isPaused)
+        assertFalse(running.finishPrompt)
+        assertFalse(running.tooShortPrompt)
     }
 }

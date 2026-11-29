@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,7 +32,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,6 +47,8 @@ import com.tourderun.core.designsystem.theme.TdrShapes
 import com.tourderun.core.designsystem.theme.TdrSpacing
 import com.tourderun.core.designsystem.theme.TdrTheme
 import com.tourderun.core.ui.Format
+import com.tourderun.core.ui.team.LeaveTeamDialog
+import com.tourderun.core.ui.team.LeaveUiState
 import com.tourderun.core.ui.model.RunRowUi
 import com.tourderun.core.ui.preview.PreviewSamples
 import com.tourderun.core.ui.preview.TabScreenPreview
@@ -67,6 +69,10 @@ data class ProfileUiState(
     val collection: CollectionSummaryUi?,
     /** AUTH-04 로그아웃 확인 창이 열려 있는지. */
     val showLogoutConfirm: Boolean = false,
+    /** 팀이 있는지(세션 teamId). 없으면 "팀 나가기" 줄을 숨긴다. */
+    val hasTeam: Boolean = false,
+    /** TEAM-07 나가기 확인 창 (S14와 같은 상태). */
+    val leave: LeaveUiState = LeaveUiState(),
 )
 
 data class CollectionSummaryUi(
@@ -81,7 +87,6 @@ data class CollectionSummaryUi(
 fun ProfileScreen(
     uiState: ProfileUiState,
     onEditNickname: () -> Unit,
-    onTeamClick: () -> Unit,
     onRecordsClick: () -> Unit,
     onRunClick: (RunRowUi) -> Unit,
     onCollectionClick: () -> Unit,
@@ -90,6 +95,9 @@ fun ProfileScreen(
     onLogoutDismiss: () -> Unit,
     onWithdraw: () -> Unit,
     modifier: Modifier = Modifier,
+    onLeaveTeam: () -> Unit = {},
+    onLeaveConfirm: () -> Unit = {},
+    onLeaveDismiss: () -> Unit = {},
 ) {
     val colors = TdrTheme.colors
     val type = TdrTheme.typography
@@ -113,23 +121,22 @@ fun ProfileScreen(
                     Text(uiState.nickname, style = type.statSm)
                     TdrEditIconButton(onEditNickname, stringResource(R.string.profile_edit_nickname))
                 }
+                // 팀 이름·역할은 보여 주기만 한다(눌러도 팀 상세로 가지 않음, 11/29 QA). 팀 관리는 아래 계정 카드의 "팀 나가기"·홈 팀 카드
                 if (uiState.teamName != null) {
-                    TextButton(onClick = onTeamClick, modifier = Modifier.offset(y = (-6).dp)) {
-                        val isLeader = uiState.isLeader
-                        Text(
-                            if (isLeader == null) {
-                                stringResource(R.string.profile_team_only, uiState.teamName)
-                            } else {
-                                stringResource(
-                                    R.string.profile_team_role,
-                                    uiState.teamName,
-                                    stringResource(if (isLeader) R.string.role_leader else R.string.role_member),
-                                )
-                            },
-                            style = type.caption,
-                            color = colors.inkMuted,
-                        )
-                    }
+                    val isLeader = uiState.isLeader
+                    Text(
+                        if (isLeader == null) {
+                            stringResource(R.string.profile_team_only, uiState.teamName)
+                        } else {
+                            stringResource(
+                                R.string.profile_team_role,
+                                uiState.teamName,
+                                stringResource(if (isLeader) R.string.role_leader else R.string.role_member),
+                            )
+                        },
+                        style = type.caption,
+                        color = colors.inkMuted,
+                    )
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TdrSpacing.s2)) {
                     ProfileStat(
@@ -186,6 +193,11 @@ fun ProfileScreen(
             verticalArrangement = Arrangement.Top,
             modifier = Modifier.semantics { paneTitle = accountLabel },
         ) {
+            // 순서: 팀 나가기 / 로그아웃 / (아래) 회원 탈퇴. 나가기는 S14와 같은 TeamLeaveController·확인 창을 쓴다
+            if (uiState.hasTeam) {
+                AccountRow(stringResource(R.string.team_leave), colors.ink, onLeaveTeam)
+                HorizontalDivider(color = colors.border)
+            }
             AccountRow(stringResource(R.string.profile_logout), colors.ink, onLogout)
         }
         Text(
@@ -198,6 +210,10 @@ fun ProfileScreen(
         TextButton(onClick = onWithdraw, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text(stringResource(R.string.profile_withdraw), style = type.caption, color = colors.danger)
         }
+    }
+
+    if (uiState.leave.showConfirm) {
+        LeaveTeamDialog(leave = uiState.leave, onConfirm = onLeaveConfirm, onDismiss = onLeaveDismiss)
     }
 
     if (uiState.showLogoutConfirm) {
@@ -276,13 +292,22 @@ private val previewState = ProfileUiState(
     runCount = 21,
     latestRun = PreviewSamples.runs.first(),
     collection = CollectionSummaryUi(3, 8, "천안"),
+    hasTeam = true,
 )
 
 @Preview(widthDp = 390, heightDp = 844)
 @Composable
 private fun ProfileScreenPreview() {
     TabScreenPreview(TdrTab.Profile) {
-        ProfileScreen(previewState, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        ProfileScreen(previewState, {}, {}, {}, {}, {}, {}, {}, {})
+    }
+}
+
+@Preview(widthDp = 390, heightDp = 844, name = "팀 없음(팀 나가기 숨김)")
+@Composable
+private fun ProfileNoTeamPreview() {
+    TabScreenPreview(TdrTab.Profile) {
+        ProfileScreen(previewState.copy(teamName = null, isLeader = null, hasTeam = false), {}, {}, {}, {}, {}, {}, {}, {})
     }
 }
 
@@ -290,7 +315,7 @@ private fun ProfileScreenPreview() {
 @Composable
 private fun ProfileLogoutConfirmPreview() {
     TabScreenPreview(TdrTab.Profile) {
-        ProfileScreen(previewState.copy(showLogoutConfirm = true), {}, {}, {}, {}, {}, {}, {}, {}, {})
+        ProfileScreen(previewState.copy(showLogoutConfirm = true), {}, {}, {}, {}, {}, {}, {}, {})
     }
 }
 
@@ -298,6 +323,6 @@ private fun ProfileLogoutConfirmPreview() {
 @Composable
 private fun ProfileUnknownPreview() {
     TabScreenPreview(TdrTab.Profile) {
-        ProfileScreen(previewState.copy(isLeader = null, totalDistanceM = null, runCount = null), {}, {}, {}, {}, {}, {}, {}, {}, {})
+        ProfileScreen(previewState.copy(isLeader = null, totalDistanceM = null, runCount = null), {}, {}, {}, {}, {}, {}, {}, {})
     }
 }

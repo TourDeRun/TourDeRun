@@ -14,6 +14,7 @@ import androidx.lifecycle.viewModelScope
 import com.tourderun.core.data.Loaded
 import com.tourderun.core.data.card.CardRepository
 import com.tourderun.core.data.card.OwnedCard
+import com.tourderun.core.data.card.SeoulCardBackfill
 import com.tourderun.core.data.journey.ArrivalRepository
 import com.tourderun.core.data.journey.PendingSeen
 import com.tourderun.core.data.session.SessionRepository
@@ -31,9 +32,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /**
  * 연출에 보일 못 본 도착과, 확인할 때 같이 줄 지역 카드 (JRN-05, EXT-01).
@@ -124,8 +127,17 @@ class StageClearViewModel @Inject constructor(
     session: SessionRepository,
     arrivals: Lazy<ArrivalRepository>,
     cards: Lazy<CardRepository>,
+    seoulCardBackfill: Lazy<SeoulCardBackfill>,
 ) : ViewModel() {
     private val controller = StageClearController(session, arrivals, cards)
+
+    init {
+        // #111: 팀이 있는데 서울 카드가 없는 기존 계정은 한 번 채운다. 로그인한 뒤(uid가 생긴 뒤)에만 꺼낸다
+        viewModelScope.launch {
+            session.state.first { it.uid != null }
+            seoulCardBackfill.get().start()
+        }
+    }
 
     private val visible: StateFlow<StageClearShown?> =
         controller.visible.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

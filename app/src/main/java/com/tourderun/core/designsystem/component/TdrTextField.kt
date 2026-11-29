@@ -83,7 +83,12 @@ fun TdrTextField(
                         .heightIn(min = minHeight)
                         .border(if (focused || error != null) 2.dp else 1.dp, borderColor, TdrShapes.md)
                         .padding(horizontal = TdrSpacing.s4, vertical = TdrSpacing.s3),
-                    contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart,
+                    // 입력 글자 칸은 글자 폭만큼만 잡혀서 textAlign만으로는 가운데로 안 간다(11/29 QA 초대 코드). 칸 자체를 가운데에 둔다
+                    contentAlignment = when {
+                        singleLine && textAlign == TextAlign.Center -> Alignment.Center
+                        singleLine -> Alignment.CenterStart
+                        else -> Alignment.TopStart
+                    },
                 ) {
                     if (value.isEmpty() && placeholder != null) {
                         Text(

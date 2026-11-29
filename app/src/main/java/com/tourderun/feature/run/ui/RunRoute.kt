@@ -101,8 +101,9 @@ fun RunRoute(
         onCancelCountdown = viewModel::cancelCountdown,
         onPauseToggle = viewModel::togglePause,
         onStop = viewModel::stop,
-        onDismissTooShort = viewModel::dismissTooShort,
+        onDismissPrompt = viewModel::dismissStopPrompt,
         onContinue = viewModel::continueRun,
+        onConfirmFinish = viewModel::confirmFinish,
         onDiscard = viewModel::discard,
         onOpenResult = viewModel::openResult,
         onClose = onClose,
@@ -180,17 +181,19 @@ fun RunContent(
     onCancelCountdown: () -> Unit,
     onPauseToggle: () -> Unit,
     onStop: () -> Unit,
-    onDismissTooShort: () -> Unit,
+    onDismissPrompt: () -> Unit,
     onContinue: () -> Unit,
     onDiscard: () -> Unit,
     onOpenResult: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onConfirmFinish: () -> Unit = {},
 ) {
     when (uiState) {
         is RunScreenUiState.Running -> {
             RunningScreen(uiState.running, onPauseToggle, onStop, modifier)
-            if (uiState.tooShortPrompt) TooShortDialog(uiState.running, onContinue, onDiscard, onDismissTooShort)
+            if (uiState.tooShortPrompt) TooShortDialog(uiState.running, onContinue, onDiscard, onDismissPrompt)
+            if (uiState.finishPrompt) FinishConfirmDialog(uiState.running, onContinue, onConfirmFinish, onDismissPrompt)
         }
         else -> TdrTheme(darkTheme = true) {
             RunFrame(modifier) {
@@ -375,6 +378,27 @@ private fun TooShortDialog(run: RunningUiState, onContinue: () -> Unit, onDiscar
     }
 }
 
+/** 기준을 넘긴 러닝의 종료 확인(11/29 QA). 계속 달리기·바깥 누르기는 창만 닫고 일시정지를 유지한다. */
+@Composable
+private fun FinishConfirmDialog(run: RunningUiState, onContinue: () -> Unit, onFinish: () -> Unit, onDismiss: () -> Unit) {
+    TdrTheme(darkTheme = true) {
+        TdrConfirmDialog(
+            title = stringResource(R.string.run_finish_confirm_title),
+            body = stringResource(
+                R.string.run_finish_confirm_body,
+                Format.km(run.distanceM.roundToLong(), decimals = 2),
+                Format.duration(run.movingSec),
+            ),
+            confirmText = stringResource(R.string.run_finish_confirm),
+            onConfirm = onFinish,
+            onDismiss = onDismiss,
+            danger = true,
+            dismissText = stringResource(R.string.run_too_short_continue),
+            onDismissClick = onContinue,
+        )
+    }
+}
+
 @Preview(widthDp = 390, heightDp = 844)
 @Composable
 private fun RunReadyPreview() {
@@ -385,6 +409,16 @@ private fun RunReadyPreview() {
 @Composable
 private fun RunCountdownPreview() {
     RunContent(RunScreenUiState.Countdown(3), {}, {}, {}, {}, {}, {}, {}, {}, {})
+}
+
+@Preview(widthDp = 390, heightDp = 844)
+@Composable
+private fun RunFinishConfirmPreview() {
+    RunContent(
+        RunScreenUiState.Running(
+            RunningUiState(5_230.0, 1_800, 344, 0, isPaused = true, stageWithRun = stageProgressUi(66_800, routeFor(1))),
+            finishPrompt = true,
+        ), {}, {}, {}, {}, {}, {}, {}, {}, {})
 }
 
 @Preview(widthDp = 390, heightDp = 844)

@@ -5,6 +5,8 @@ import com.tourderun.core.data.firestore.DocWrite
 import com.tourderun.core.data.firestore.FieldOp
 import com.tourderun.core.data.firestore.UserFields
 import com.tourderun.core.data.firestore.WriteMode
+import com.tourderun.domain.card.newCardCityIds
+import com.tourderun.domain.model.Route
 
 /*
  * 지역 카드 쓰기 (EXT-01). 도착 확인 배치(`arrivalSeenPlan`)와 팀 만들기·참여 배치(서울 카드)가 같이 쓴다.
@@ -39,3 +41,24 @@ fun cardWrite(uid: String, cityIds: List<String>, teamName: String): DocWrite? {
         fields = cardFields(cityIds, teamName),
     )
 }
+
+/**
+ * 처음 팀에 소속될 때 줄 서울(출발 도시) 카드 ID (EXT-01, #111). 이미 가졌으면 빈 목록이라 첫 획득 기록을 덮어쓰지 않는다.
+ * 팀 만들기·참여 배치와 기존 계정 채우기([seoulCardBackfillWrite])가 같이 쓴다.
+ *
+ * @param ownedCityIds 이미 가진 카드(`users.cards`의 키). **서버에서 읽은 값**이어야 한다
+ */
+fun seoulCardIds(ownedCityIds: Set<String>, route: Route): List<String> = newCardCityIds(
+    seenArrivals = 0,
+    currentArrivals = 0,
+    ownedCityIds = ownedCityIds,
+    isFirstTeamJoin = true,
+    route = route,
+)
+
+/**
+ * 팀이 있는데 서울 카드가 없는 기존 계정(#111 전에 팀에 들어온 계정)에 한 번 채울 쓰기. 이미 있으면 null.
+ * [cardWrite]라 set merge로 서울 카드 한 줄만 더한다(다른 카드는 그대로).
+ */
+fun seoulCardBackfillWrite(uid: String, ownedCityIds: Set<String>, teamName: String, route: Route): DocWrite? =
+    cardWrite(uid, seoulCardIds(ownedCityIds, route), teamName)

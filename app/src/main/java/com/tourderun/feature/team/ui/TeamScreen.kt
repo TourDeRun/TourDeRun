@@ -57,6 +57,7 @@ import com.tourderun.core.designsystem.component.TdrProgressBar
 import com.tourderun.core.designsystem.component.TdrEditIconButton
 import com.tourderun.core.designsystem.component.TdrTopBar
 import com.tourderun.core.data.DataError
+import com.tourderun.core.ui.team.LeaveTeamDialog
 import com.tourderun.core.ui.LoadFailed
 import com.tourderun.core.ui.loadFailedMessageRes
 import com.tourderun.core.designsystem.component.TeamImage
@@ -148,7 +149,6 @@ fun TeamScreen(
     }
     if (leave.showConfirm) {
         LeaveTeamDialog(
-            isLast = state.team.memberCount <= 1,
             leave = leave,
             onConfirm = { viewModel.onAction(TeamAction.LeaveConfirm) },
             onDismiss = { viewModel.onAction(TeamAction.LeaveDismiss) },
@@ -214,43 +214,6 @@ private fun KickMemberDialog(nickname: String, kick: KickUiState, onConfirm: () 
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !kick.isKicking) {
-                Text(stringResource(R.string.action_cancel), color = colors.ink, style = type.subtitle)
-            }
-        },
-        containerColor = colors.bgSurface,
-        shape = TdrShapes.lg,
-    )
-}
-
-/** TEAM-07 나가기 확인 창. 마지막 1명이면 팀이 없어진다고 알린다. */
-@Composable
-private fun LeaveTeamDialog(isLast: Boolean, leave: LeaveUiState, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    val colors = TdrTheme.colors
-    val type = TdrTheme.typography
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.team_leave_confirm_title), style = type.title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(TdrSpacing.s2)) {
-                Text(
-                    stringResource(if (isLast) R.string.team_leave_confirm_last else R.string.team_leave_confirm_body),
-                    style = type.body,
-                    color = colors.inkMuted,
-                )
-                leave.errorRes?.let { Text(stringResource(it), style = type.caption, color = colors.danger) }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm, enabled = !leave.isLeaving) {
-                Text(
-                    stringResource(R.string.team_leave),
-                    color = if (leave.isLeaving) colors.inkMuted else colors.danger,
-                    style = type.subtitle,
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !leave.isLeaving) {
                 Text(stringResource(R.string.action_cancel), color = colors.ink, style = type.subtitle)
             }
         },

@@ -4,6 +4,8 @@ import android.util.Log
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
 import com.tourderun.core.data.Loaded
+import com.tourderun.core.data.card.ownedCardsOf
+import com.tourderun.core.data.card.seoulCardIds
 import com.tourderun.core.data.firestore.Collections
 import com.tourderun.domain.team.nextLeader
 import com.tourderun.domain.team.MemberJoin
@@ -79,12 +81,17 @@ class FirestoreTeamRepository @Inject constructor(
         icon: Int,
         color: Int,
     ): Result<CreatedTeam> = try {
-        // 1. 초대 코드 서버 확인. 시간 초과면 배치를 시작하지 않고 끝난다
-        val code = withTimeout(CODE_CHECK_TIMEOUT_MS) { newUniqueCode() }
+        // 1. 초대 코드 서버 확인 + 가진 카드(서울 카드 첫 기록을 덮어쓰지 않으려고) 서버 읽기.
+        //    시간 초과면 배치를 시작하지 않고 끝난다
+        val (code, owned) = withTimeout(CODE_CHECK_TIMEOUT_MS) {
+            newUniqueCode() to ownedCardIdsOnServer(uid)
+        }
         val teamId = firestore.collection(Collections.TEAMS).document().id
+        val cardIds = seoulCardIds(owned, routeFor(NEW_TEAM_SEASON))
 
         // 2. 배치 시작. 이 순간 기기 캐시에 반영된다
-        val commit = firestore.batchOf(teamCreatePlan(uid, nickname, teamId, name.trim(), icon, color, code)).commit()
+        val plan = teamCreatePlan(uid, nickname, teamId, name.trim(), icon, color, code, cardIds)
+        val commit = firestore.batchOf(plan).commit()
             // 3초가 지난 뒤 늦게 오는 실패(규칙 거절 등)는 화면에 알릴 수 없어 로그로만 남긴다 (#91 리뷰)
             .addOnFailureListener { e -> Log.w(TAG, "팀 만들기 배치 실패", e) }
 
@@ -100,6 +107,11 @@ class FirestoreTeamRepository @Inject constructor(
     } catch (e: Exception) {
         Result.failure(e)
     }
+
+    /** 서버의 내 `users.cards` 키. 팀 만들기 전에 서울 카드를 이미 가졌는지 본다. */
+    private suspend fun ownedCardIdsOnServer(uid: String): Set<String> =
+        ownedCardsOf(firestore.collection(Collections.USERS).document(uid).get(Source.SERVER).await().data)
+            .mapTo(mutableSetOf()) { it.cityId }
 
     override suspend fun findTeamByCode(code: String): Result<TeamDto?> = try {
         val team = withTimeout(CODE_CHECK_TIMEOUT_MS) {
@@ -128,8 +140,8 @@ class FirestoreTeamRepository @Inject constructor(
                     ?: return@runTransaction JoinOutcome.NotFound
                 val team = tx.get(firestore.collection(Collections.TEAMS).document(teamId)).toTeamDto()
                     ?: return@runTransaction JoinOutcome.NotFound
-                val myTeamId = tx.get(firestore.collection(Collections.USERS).document(uid))
-                    .getString(UserFields.TEAM_ID)
+                val me = tx.get(firestore.collection(Collections.USERS).document(uid))
+                val myTeamId = me.getString(UserFields.TEAM_ID)
 
                 // 2. 참여할 수 있는지 (이미 팀 있음 → 가득 참 순서)
                 joinRejection(myTeamId, team.memberCount)?.let { return@runTransaction JoinOutcome.Rejected(it) }
@@ -142,6 +154,9 @@ class FirestoreTeamRepository @Inject constructor(
                     inviteCode = code,
                     newMemberCount = team.memberCount + 1,
                     seenArrivals = arrivals(team.distanceM, routeFor(NEW_TEAM_SEASON)),
+                    // 처음 팀 소속 → 서울 카드(#111). 트랜잭션이 서버 값으로 읽은 카드에 이미 있으면 주지 않는다
+                    teamName = team.name,
+                    cardCityIds = seoulCardIds(ownedCardsOf(me.data).mapTo(mutableSetOf()) { it.cityId }, routeFor(NEW_TEAM_SEASON)),
                 )
                 tx.applyWrites(firestore, plan)
                 JoinOutcome.Joined(teamId)
