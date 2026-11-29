@@ -67,6 +67,7 @@ fun cardDetailUiState(
     val content = RegionCards.of(cityId)
     val card = owned.firstOrNull { it.cityId == cityId }
     return CardDetailUiState(
+        cityId = city.id,
         name = city.nameKo,
         nameEn = content?.nameEn ?: cityId.replaceFirstChar { it.uppercase() },
         stageNumber = index.takeIf { it > 0 },
@@ -74,7 +75,7 @@ fun cardDetailUiState(
         distanceFromStartKm = route.stages.take(index).sumOf { it.lengthKm },
         description = content?.intro.orEmpty(),
         landmarks = content?.landmarks.orEmpty().map { LandmarkUi(it.name, it.description) },
-        // 사진이 정해지기 전에는 null이라 S18이 출처 줄을 숨긴다. TODO(EXT-01): 사진과 출처를 채운다.
+        // 출처가 정해지기 전에는 null이라 S18이 출처 줄을 숨긴다(사진은 regionPhotoRes).
         photoCredit = content?.photoCredit,
         acquiredDateText = card?.earnedAtMs?.takeIf { it > 0 }?.let { Format.monthDay(it, zone) },
         teamName = card?.teamName.orEmpty(),

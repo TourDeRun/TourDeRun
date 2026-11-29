@@ -1,5 +1,9 @@
 package com.tourderun.feature.collection.ui
 
+import com.tourderun.core.ui.regionPhotoRes
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +57,8 @@ data class LandmarkUi(val name: String, val description: String)
 
 /** S18 지역 카드 상세 상태 (EXT-01, P1). 소개·랜드마크 문구는 공식 자료로 확인한 값만 넣는다. */
 data class CardDetailUiState(
+    /** 도시 ID(경로·지역 카드 공용). 대표 사진을 고른다. */
+    val cityId: String,
     val name: String,
     val nameEn: String,
     /** 출발 도시면 null. */
@@ -120,12 +126,22 @@ fun CardDetailContent(
             .verticalScroll(rememberScrollState()),
     ) {
         Box(Modifier.fillMaxWidth().height(300.dp).background(colors.bgMap)) {
-            Text(
-                stringResource(R.string.card_photo_placeholder),
-                style = type.label.copy(fontWeight = FontWeight.Normal),
-                color = colors.inkMuted,
-                modifier = Modifier.align(Alignment.Center),
-            )
+            val photo = regionPhotoRes(uiState.cityId)
+            if (photo != null) {
+                Image(
+                    painterResource(photo),
+                    contentDescription = stringResource(R.string.card_photo_desc, uiState.name),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize(),
+                )
+            } else {
+                Text(
+                    stringResource(R.string.card_photo_placeholder),
+                    style = type.label.copy(fontWeight = FontWeight.Normal),
+                    color = colors.inkMuted,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
             IconButton(
                 onClick = onBack,
                 modifier = Modifier
@@ -219,6 +235,7 @@ private fun CardDetailContentPreview() {
     TdrTheme {
         CardDetailContent(
             CardDetailUiState(
+                cityId = "osan",
                 name = "오산",
                 nameEn = "Osan",
                 stageNumber = 2,

@@ -1,5 +1,9 @@
 package com.tourderun.feature.collection.ui
 
+import com.tourderun.core.ui.regionPhotoRes
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -181,7 +185,18 @@ private fun RegionCardTile(card: RegionCardUi, onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             if (got) {
-                Text(stringResource(R.string.card_photo_placeholder), style = type.micro, color = colors.inkMuted)
+                // 얻은 카드만 사진을 보인다. 아직 없는 카드는 자물쇠로 가려 모으는 재미를 남긴다.
+                val photo = regionPhotoRes(card.cityId)
+                if (photo != null) {
+                    Image(
+                        painterResource(photo),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                } else {
+                    Text(stringResource(R.string.card_photo_placeholder), style = type.micro, color = colors.inkMuted)
+                }
             } else {
                 Icon(
                     TdrIcons.Lock,

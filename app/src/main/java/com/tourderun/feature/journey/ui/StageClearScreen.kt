@@ -1,5 +1,9 @@
 package com.tourderun.feature.journey.ui
 
+import com.tourderun.core.ui.regionPhotoRes
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -66,6 +70,8 @@ data class EarnedCardUi(
     val total: Int,
     /** 이번에 함께 얻은 카드 수(이 카드 포함). 한 번에 두 도시 이상 지나면 2 이상이고, 연출은 마지막 카드만 보인다. */
     val count: Int = 1,
+    /** 도시 ID. 대표 사진을 고른다. */
+    val cityId: String = "",
 )
 
 /** JRN-05 스테이지 클리어 연출 상태. */
@@ -270,7 +276,17 @@ private fun RegionCardMini(card: EarnedCardUi, modifier: Modifier = Modifier) {
             Modifier.fillMaxWidth().height(120.dp).background(colors.bgMap),
             contentAlignment = Alignment.Center,
         ) {
-            Text(stringResource(R.string.card_photo_placeholder), style = TdrTheme.typography.caption, color = colors.inkMuted)
+            val photo = regionPhotoRes(card.cityId)
+            if (photo != null) {
+                Image(
+                    painterResource(photo),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize(),
+                )
+            } else {
+                Text(stringResource(R.string.card_photo_placeholder), style = TdrTheme.typography.caption, color = colors.inkMuted)
+            }
         }
         Column(Modifier.padding(TdrSpacing.s3), verticalArrangement = Arrangement.spacedBy(TdrSpacing.s05)) {
             Text(card.cityName, style = TdrTheme.typography.title.copy(fontWeight = FontWeight.ExtraBold, lineHeight = 24.sp), color = colors.ink)
@@ -311,7 +327,7 @@ private fun StageClearScreenPreview() {
                 nextStage = 4,
                 nextCity = "세종",
                 nextStageKm = 40,
-                card = EarnedCardUi("천안", "Cheonan", 4, 8),
+                card = EarnedCardUi("천안", "Cheonan", 4, 8, cityId = "cheonan"),
             ),
             {}, {},
             animate = false,
@@ -330,7 +346,7 @@ private fun StageClearScreenFinishPreview() {
                 nextStage = null,
                 nextCity = null,
                 nextStageKm = null,
-                card = EarnedCardUi("부산", "Busan", 8, 8, count = 2),
+                card = EarnedCardUi("부산", "Busan", 8, 8, count = 2, cityId = "busan"),
             ),
             {}, {},
             animate = false,

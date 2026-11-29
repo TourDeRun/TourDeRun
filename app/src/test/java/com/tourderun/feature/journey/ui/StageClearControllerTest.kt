@@ -100,7 +100,7 @@ class StageClearControllerTest {
         controller.confirm(shown)
         assertEquals(listOf("anyang"), arrivals.marked.single().second)
         val ui = stageClearUiState(requireNotNull(shown).seen.pending, routeFor(1), shown.newCardCityIds)
-        assertEquals(EarnedCardUi("안양", "Anyang", index = 2, total = 8), ui.card)
+        assertEquals(EarnedCardUi("안양", "Anyang", index = 2, total = 8, cityId = "anyang"), ui.card)
     }
 
     @Test fun `이미 가진 도시 → markSeen에 빈 목록, 카드 null`() {
@@ -117,7 +117,7 @@ class StageClearControllerTest {
         val (c, shown) = withCards(FakeCardRepository(), distanceM = 85_000)
         val s = requireNotNull(shown())
         assertEquals(listOf("osan", "cheonan"), s.newCardCityIds)
-        assertEquals(EarnedCardUi("천안", "Cheonan", index = 4, total = 8, count = 2), stageClearUiState(s.seen.pending, routeFor(1), s.newCardCityIds).card)
+        assertEquals(EarnedCardUi("천안", "Cheonan", index = 4, total = 8, count = 2, cityId = "cheonan"), stageClearUiState(s.seen.pending, routeFor(1), s.newCardCityIds).card)
         c.confirm(s)
         assertEquals(listOf("osan", "cheonan"), lastArrivals.marked.single().second)
     }
