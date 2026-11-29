@@ -7,7 +7,6 @@ import com.tourderun.core.data.Clock
 import com.tourderun.core.data.record.RunSaver
 import com.tourderun.core.data.team.MyTeamSource
 import com.tourderun.domain.model.LatLngValue
-import com.tourderun.domain.run.isTooShortToSave
 import com.tourderun.feature.run.session.RunPhase
 import com.tourderun.feature.run.session.RunSessionManager
 import dagger.Lazy
@@ -52,16 +51,20 @@ class RunViewModel @Inject constructor(
         }
     }
 
-    /** 종료를 눌렀는데 기준 미달이라 확인 창을 띄운 상태(일시정지 중). */
-    private val tooShortPrompt = MutableStateFlow(false)
+    /** 종료를 눌러 띄운 확인 창(일시정지 중). */
+    private val stopPrompt = MutableStateFlow(StopPrompt.NONE)
+
+    /** 종료를 확인해 결과 화면으로 넘어가는 중. 그 사이 "저장하지 않은 러닝" 화면을 그리지 않는다. */
+    private val openingResult = MutableStateFlow(false)
 
     val uiState: StateFlow<RunScreenUiState> = combine(
         manager.state,
         myTeamSource.observeMyTeam(),
         path,
-        tooShortPrompt,
-    ) { state, team, path, prompt ->
-        runScreenUiState(state, team, path, prompt)
+        stopPrompt,
+        openingResult,
+    ) { state, team, path, prompt, opening ->
+        runScreenUiState(state, team, path, prompt, opening)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RunScreenUiState.Loading)
 
     /** 권한 확인 뒤 시작 버튼. 카운트다운을 시작하고 GPS 준비를 위해 서비스를 바로 띄운다. */
@@ -89,26 +92,38 @@ class RunViewModel @Inject constructor(
     }
 
     /**
-     * 일시정지 중 종료. 기준 미달(M-05)이면 종료하지 않고 확인 창을 띄운다(일시정지 유지).
-     * 기준을 넘으면 종료하고 결과 화면으로 간다.
+     * 일시정지 중 종료. 바로 끝내지 않고 확인 창을 띄운다(일시정지 유지).
+     * 기준 미달(M-05)이면 "너무 짧아 저장되지 않아요", 넘으면 "러닝을 종료할까요?"([stopPromptOnStop]).
      */
     fun stop() {
-        val state = manager.state.value
-        if (state.phase != RunPhase.PAUSED) return
-        if (isTooShortToSave(state.distanceM, state.movingSec)) {
-            tooShortPrompt.value = true
-            return
-        }
+        stopPrompt.value = stopPromptOnStop(manager.state.value)
+    }
+
+    /** "러닝을 종료할까요?"에서 종료. 종료하고 결과 화면으로 간다. */
+    fun confirmFinish() {
+        if (stopPrompt.value != StopPrompt.CONFIRM_FINISH) return
+        stopPrompt.value = StopPrompt.NONE
+        // 종료(FINISHED)가 되는 순간부터 결과 화면으로 넘어갈 때까지 일시정지 화면을 그대로 둔다
+        openingResult.value = true
         viewModelScope.launch {
-            val result = manager.finish(clock.nowMs()) ?: return@launch
+            if (manager.finish(clock.nowMs()) == null) {
+                openingResult.value = false
+                return@launch
+            }
             events.send(RunEvent.OpenResult)
         }
     }
 
-    /** 짧은 러닝 확인 창에서 "계속 달리기". 일시정지(또는 종료) 시각부터 지금까지는 일시정지로 본다. */
+    /**
+     * 확인 창에서 "계속 달리기". 창만 닫고 일시정지 상태로 둔다. 사용자가 ▶를 눌러야 이어진다(11/29 QA).
+     * 기준 미달인 채 종료돼 있던 러닝(앱 재시작 복구)만 예전처럼 다시 시작한다([continueActionFor]).
+     */
     fun continueRun() {
-        tooShortPrompt.value = false
-        viewModelScope.launch { events.send(RunEvent.RequestResume) }
+        stopPrompt.value = StopPrompt.NONE
+        when (continueActionFor(manager.state.value.phase)) {
+            ContinueAction.STAY_PAUSED -> Unit
+            ContinueAction.RESUME -> viewModelScope.launch { events.send(RunEvent.RequestResume) }
+        }
     }
 
     /**
@@ -127,13 +142,13 @@ class RunViewModel @Inject constructor(
     }
 
     /** 확인 창 바깥을 누르거나 뒤로 가기: 창만 닫고 일시정지를 유지한다. */
-    fun dismissTooShort() {
-        tooShortPrompt.value = false
+    fun dismissStopPrompt() {
+        stopPrompt.value = StopPrompt.NONE
     }
 
     /** 일시정지·종료된 러닝을 저장하지 않고 버린다. */
     fun discard() {
-        tooShortPrompt.value = false
+        stopPrompt.value = StopPrompt.NONE
         val runId = manager.state.value.runId ?: return
         viewModelScope.launch {
             if (manager.discard(runId)) events.send(RunEvent.Close)

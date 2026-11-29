@@ -39,3 +39,9 @@ val SessionState.teamId: String?
         is SessionState.Ready -> teamId
         else -> null
     }
+
+/**
+ * TEAM-06 members 문서가 없어졌을 때 남이 내보낸 것인지. 서버의 내 `users.teamId`([serverTeamId])가 아직
+ * 보던 팀([watchedTeamId])이면 내보내진 것이고, 스스로 나갔거나(팀이 지워진 경우 포함) 읽지 못했으면(null) 아니다.
+ */
+fun isKickedOnServer(serverTeamId: String?, watchedTeamId: String): Boolean = serverTeamId == watchedTeamId

@@ -1,7 +1,6 @@
 package com.tourderun.feature.team.ui
 
 import android.content.Intent
-import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -92,10 +91,8 @@ fun InviteCodeScreen(
         onBack = onBack,
         onCopyCode = {
             clipboard.setText(AnnotatedString(state.code))
-            // Android 13부터는 시스템이 복사 알림을 띄우므로 그 전 버전에서만 알린다
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                Toast.makeText(context, R.string.invite_copied, Toast.LENGTH_SHORT).show()
-            }
+            // Android 13 이상의 시스템 복사 알림은 화면 아래에 작게 떠서 놓치기 쉽다. 버전과 상관없이 알린다(11/29 QA)
+            Toast.makeText(context, R.string.invite_copied, Toast.LENGTH_SHORT).show()
         },
         onShareCode = {
             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, shareText)

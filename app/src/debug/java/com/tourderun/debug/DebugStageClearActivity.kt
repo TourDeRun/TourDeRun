@@ -23,10 +23,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tourderun.R
 import com.tourderun.core.data.card.FakeCardRepository
 import com.tourderun.core.data.card.OwnedCard
+import com.tourderun.core.data.card.SeoulCardBackfill
+import com.tourderun.core.data.team.FixedMyTeamSource
 import com.tourderun.core.data.journey.ArrivalScenario
 import com.tourderun.core.data.journey.FakeArrivalRepository
 import com.tourderun.core.data.session.FakeSessionRepository
@@ -63,7 +66,16 @@ class DebugStageClearActivity : ComponentActivity() {
                         val viewModel = viewModel(key = "${mode.name}-$round") {
                             val arrivals = FakeArrivalRepository(mode.scenario)
                             val cards = FakeCardRepository(mode.ownedCityIds.map { OwnedCard(it, 0L, "뛰뛰크루") })
-                            StageClearViewModel(FakeSessionRepository(), Lazy { arrivals }, Lazy { cards })
+                            val session = FakeSessionRepository()
+                            // 서울 카드 채우기(#111)는 Firestore가 없어 쓰기를 시작하지 못하고 로그만 남긴다
+                            val backfill = SeoulCardBackfill(
+                                session,
+                                FixedMyTeamSource(),
+                                cards,
+                                Lazy { error("디버그 화면은 Firestore를 쓰지 않는다") },
+                                lifecycleScope,
+                            )
+                            StageClearViewModel(session, Lazy { arrivals }, Lazy { cards }, Lazy { backfill })
                         }
                         StageClearHost(viewModel = viewModel)
                     }

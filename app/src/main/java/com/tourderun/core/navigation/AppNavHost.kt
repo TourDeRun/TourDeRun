@@ -26,6 +26,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.tourderun.R
 import com.tourderun.core.data.session.SessionRepository
 import com.tourderun.core.data.session.SessionState
 import com.tourderun.core.designsystem.component.TdrTab
@@ -100,6 +101,15 @@ fun AppNavHost(
             }
         }
     }
+    // TEAM-06: 팀장이 나를 내보내 S03으로 옮겨지면 한 번 알린다. 스스로 나가거나 팀이 지워진 경우에는 켜지지 않는다.
+    // 측정·결과 화면에서는 S03 이동이 미뤄지므로(#143) S03에 도착했을 때 보인다(11/29 QA)
+    val kickedNotice by entryViewModel.kickedNotice.collectAsStateWithLifecycle()
+    LaunchedEffect(kickedNotice, currentRoute) {
+        if (kickedNotice && navController.currentDestination?.hasRoute<TeamStartRoute>() == true) {
+            Toast.makeText(context, R.string.team_kicked_notice, Toast.LENGTH_LONG).show()
+            entryViewModel.consumeKickedNotice()
+        }
+    }
     // 진입 화면이 정해진 뒤에도(예: S01에서 로그인 직후) users를 읽다 실패하면 다시 시도를 보인다.
     // 같은 계정으로 리스너만 다시 붙인다. 성공하면 followEntryStage가 다음 화면으로 옮긴다(#134 리뷰)
     if (sessionState is SessionState.Loading && loadError != null) {
@@ -146,6 +156,10 @@ fun AppNavHost(
                 val collection by profileViewModel.collection.collectAsStateWithLifecycle()
                 // AUTH-04 확인 창 상태는 ViewModel에 둔다(로그아웃 직전에 러닝 상태를 다시 보려고, RUN-02)
                 val showLogoutConfirm by withdrawViewModel.showLogoutConfirm.collectAsStateWithLifecycle()
+                val leave by profileViewModel.leave.collectAsStateWithLifecycle()
+                LaunchedEffect(profileViewModel) {
+                    profileViewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+                }
                 ProfileScreen(
                     uiState = ProfileUiState(
                         nickname = header.nickname.orEmpty(),
@@ -156,9 +170,10 @@ fun AppNavHost(
                         latestRun = latestRun,
                         collection = collection,
                         showLogoutConfirm = showLogoutConfirm,
+                        hasTeam = header.hasTeam,
+                        leave = leave,
                     ),
                     onEditNickname = { profileViewModel.onAction(ProfileAction.EditNickname) },
-                    onTeamClick = { navController.navigate(TeamRoute) },
                     onRecordsClick = { navController.navigate(RecordsRoute) },
                     onRunClick = { navController.navigate(RecordDetailRoute(it.runId)) },
                     onCollectionClick = { navController.navigate(CollectionRoute) },
@@ -167,6 +182,10 @@ fun AppNavHost(
                     onLogoutDismiss = { withdrawViewModel.onAction(WithdrawAction.LogoutDismiss) },
                     onLogoutConfirm = { withdrawViewModel.onAction(WithdrawAction.LogoutConfirm) },
                     onWithdraw = { withdrawViewModel.onAction(WithdrawAction.Click) },
+                    // TEAM-07: 나가면 세션이 NoTeam → followEntryStage가 S03으로 옮긴다(따로 이동하지 않음)
+                    onLeaveTeam = { profileViewModel.onAction(ProfileAction.LeaveTeamClick) },
+                    onLeaveConfirm = { profileViewModel.onAction(ProfileAction.LeaveTeamConfirm) },
+                    onLeaveDismiss = { profileViewModel.onAction(ProfileAction.LeaveTeamDismiss) },
                 )
                 WithdrawFlow(withdrawViewModel)
                 nicknameEdit?.let { edit ->
