@@ -71,7 +71,7 @@ data class CardDetailUiState(
     val photoCredit: String?,
     /** "11월 4일". 아직 없는 카드거나 받은 시각을 모르면 null(받은 줄을 숨긴다). */
     val acquiredDateText: String?,
-    /** 받을 때 팀 이름. 모르면 빈 문자열(팀 이름 없이 "획득"만). */
+    /** 받을 때 팀 이름(`users.cards.{cityId}.teamName`). 모르면 빈 문자열. 지금은 화면에 보이지 않는다(11/29 QA). */
     val teamName: String,
 )
 
@@ -210,12 +210,9 @@ fun CardDetailContent(
             }
             uiState.acquiredDateText?.let { date ->
                 Spacer(Modifier.height(TdrSpacing.s2))
+                // 받은 줄은 날짜만(11/29 QA). 팀 이름은 저장은 그대로 하고 화면에만 보이지 않는다
                 Text(
-                    if (uiState.teamName.isNotBlank()) {
-                        stringResource(R.string.card_acquired, date, uiState.teamName)
-                    } else {
-                        stringResource(R.string.card_acquired_no_team, date)
-                    },
+                    stringResource(R.string.card_acquired_no_team, date),
                     style = type.caption.copy(lineHeight = 18.sp),
                     color = colors.inkMuted,
                     modifier = Modifier

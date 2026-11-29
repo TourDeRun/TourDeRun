@@ -1,7 +1,9 @@
 package com.tourderun.feature.run.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -24,10 +26,7 @@ import androidx.lifecycle.viewModelScope
 import com.tourderun.R
 import com.tourderun.core.data.Clock
 import com.tourderun.core.data.local.PendingSaveState
-import com.tourderun.core.designsystem.component.TdrButton
-import com.tourderun.core.designsystem.component.TdrButtonStyle
 import com.tourderun.core.designsystem.theme.TdrShapes
-import com.tourderun.core.designsystem.theme.TdrSize
 import com.tourderun.core.designsystem.theme.TdrSpacing
 import com.tourderun.core.designsystem.theme.TdrTheme
 import com.tourderun.core.ui.Format
@@ -279,29 +278,35 @@ fun RunRecoveryDialog(
             )
         },
         confirmButton = {
-            Column(
+            // 버튼 셋을 가로 한 줄로(11/29 QA). 다른 확인 창처럼 글자 버튼이고, 오른쪽 끝이 권하는 선택지(굵게·브랜드색)
+            Row(
                 Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(TdrSpacing.s2),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                horizontalArrangement = Arrangement.spacedBy(TdrSpacing.s1, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 val choices = recoveryChoices(run)
-                if (RecoveryChoice.Resume in choices) {
-                    TdrButton(stringResource(R.string.run_recovery_resume), onResume, height = TdrSize.buttonMd)
-                }
+                RecoveryTextButton(stringResource(R.string.run_recovery_discard), colors.danger, onDiscard)
                 if (RecoveryChoice.Save in choices) {
-                    TdrButton(
+                    RecoveryTextButton(
                         stringResource(if (run.saveRejected) R.string.run_recovery_save_again else R.string.run_recovery_save),
+                        if (RecoveryChoice.Resume in choices) colors.ink else colors.brand,
                         onSave,
-                        style = if (RecoveryChoice.Resume in choices) TdrButtonStyle.Outline else TdrButtonStyle.Primary,
-                        height = TdrSize.buttonMd,
                     )
                 }
-                TextButton(onClick = onDiscard) {
-                    Text(stringResource(R.string.run_recovery_discard), color = colors.danger, style = type.subtitle)
+                if (RecoveryChoice.Resume in choices) {
+                    RecoveryTextButton(stringResource(R.string.run_recovery_resume), colors.brand, onResume)
                 }
             }
         },
         containerColor = colors.bgSurface,
         shape = TdrShapes.lg,
     )
+}
+
+/** 복구 안내 창의 한 줄 버튼. 세 개가 한 줄에 들어가게 안쪽 여백을 줄이고 줄바꿈하지 않는다. */
+@Composable
+private fun RecoveryTextButton(text: String, color: Color, onClick: () -> Unit) {
+    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = TdrSpacing.s2)) {
+        Text(text, color = color, style = TdrTheme.typography.subtitle, maxLines = 1, softWrap = false)
+    }
 }

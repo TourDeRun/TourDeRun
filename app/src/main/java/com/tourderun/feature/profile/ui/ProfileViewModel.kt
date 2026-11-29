@@ -7,6 +7,7 @@ import com.tourderun.core.data.Loaded
 import com.tourderun.core.data.card.CardRepository
 import com.tourderun.core.data.card.OwnedCard
 import com.tourderun.core.data.record.RunRepository
+import com.tourderun.core.data.run.RunActivity
 import com.tourderun.core.data.session.MyStats
 import com.tourderun.core.data.session.SessionRepository
 import com.tourderun.core.data.session.SessionState
@@ -15,6 +16,8 @@ import com.tourderun.core.data.session.uid
 import com.tourderun.core.data.team.MyTeamSource
 import com.tourderun.core.data.team.TeamRepository
 import com.tourderun.core.ui.model.RunRowUi
+import com.tourderun.core.ui.team.LeaveUiState
+import com.tourderun.core.ui.team.TeamLeaveController
 import com.tourderun.core.ui.model.toRowUi
 import com.tourderun.domain.journey.arrivals
 import com.tourderun.domain.model.Route
@@ -23,7 +26,10 @@ import com.tourderun.domain.team.validateNickname
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,6 +50,8 @@ data class ProfileHeader(
     val runCount: Long? = null,
     /** 내 members 문서의 역할이 팀장인지. 팀이 없거나 아직 모르면 null → 화면은 역할을 숨긴다. */
     val isLeader: Boolean? = null,
+    /** 세션에 팀이 있는지. "팀 나가기" 줄을 보일지 정한다. */
+    val hasTeam: Boolean = false,
 )
 
 /**
@@ -61,6 +69,10 @@ data class NicknameEditState(
 
 sealed interface ProfileAction {
     data object EditNickname : ProfileAction
+    /** TEAM-07 팀 나가기 (S14와 같은 [TeamLeaveController]). */
+    data object LeaveTeamClick : ProfileAction
+    data object LeaveTeamConfirm : ProfileAction
+    data object LeaveTeamDismiss : ProfileAction
     data class NicknameChanged(val value: String) : ProfileAction
     data object SaveNickname : ProfileAction
     data object DismissNickname : ProfileAction
@@ -92,7 +104,27 @@ class ProfileViewModel @Inject constructor(
     teamRepository: TeamRepository,
     runRepository: RunRepository,
     cardRepository: CardRepository,
+    runActivity: RunActivity,
 ) : ViewModel() {
+
+    private val _messages = Channel<Int>(Channel.BUFFERED)
+    /** 한 번만 보여 줄 안내(문구 리소스 ID). RUN-02 러닝 중이라 팀 나가기가 막힌 경우 등. */
+    val messages: Flow<Int> = _messages.receiveAsFlow()
+
+    /**
+     * TEAM-07 팀 나가기. 판정·상태·호출은 S14와 같은 [TeamLeaveController]. 나가면 세션이 NoTeam이 되어
+     * `followEntryStage`가 S03으로 옮기므로 여기서는 화면을 옮기지 않는다.
+     */
+    private val leaveController = TeamLeaveController(
+        scope = viewModelScope,
+        session = session,
+        teamRepository = teamRepository,
+        runActivity = runActivity,
+        onMessage = { _messages.send(it) },
+    )
+
+    /** 나가기 확인 창·진행 상태. */
+    val leave: StateFlow<LeaveUiState> = leaveController.state
 
     private val uid = session.state.map { it.uid }.distinctUntilChanged()
 
@@ -149,6 +181,7 @@ class ProfileViewModel @Inject constructor(
                 totalM = stats?.totalM,
                 runCount = stats?.runCount,
                 isLeader = leader,
+                hasTeam = state.teamId != null,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileHeader(null, null))
 
@@ -163,6 +196,9 @@ class ProfileViewModel @Inject constructor(
                 _nicknameEdit.update { it?.copy(value = action.value, errorRes = null) }
             ProfileAction.SaveNickname -> saveNickname()
             ProfileAction.DismissNickname -> _nicknameEdit.value = null
+            ProfileAction.LeaveTeamClick -> leaveController.click()
+            ProfileAction.LeaveTeamConfirm -> leaveController.confirm()
+            ProfileAction.LeaveTeamDismiss -> leaveController.dismiss()
         }
     }
 

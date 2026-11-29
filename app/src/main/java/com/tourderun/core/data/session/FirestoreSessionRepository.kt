@@ -11,6 +11,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.tourderun.core.data.Loaded
 import com.tourderun.core.data.DataError
@@ -99,6 +100,13 @@ class FirestoreSessionRepository @Inject constructor(
         attempt.update { it + 1 }
     }
 
+    private val _kickedNotice = MutableStateFlow(false)
+    override val kickedNotice: StateFlow<Boolean> = _kickedNotice.asStateFlow()
+
+    override fun consumeKickedNotice() {
+        _kickedNotice.value = false
+    }
+
     override val state: StateFlow<SessionState> = combine(authUidFlow(), attempt) { uid, _ -> uid }
         .flatMapLatest<String?, SessionState> { uid ->
             if (uid == null) {
@@ -149,6 +157,9 @@ class FirestoreSessionRepository @Inject constructor(
                     val (uid, teamId) = key ?: return@collectLatest
                     if (awaitKicked(uid, teamId)) {
                         Log.i(TAG, "팀에서 내보내져 팀 정보를 비운다")
+                        // 스스로 나가면(트랜잭션) members 리스너가 users보다 먼저 "없음"을 받을 수 있다.
+                        // 서버의 users.teamId가 아직 이 팀일 때만 남이 내보낸 것으로 보고 S03 안내를 켠다(11/29 QA)
+                        if (isKickedOnServer(serverTeamIdOf(uid), teamId)) _kickedNotice.value = true
                         firestore.collection(Collections.USERS).document(uid)
                             .update(UserFields.TEAM_ID, null)
                             .addOnFailureListener { e -> Log.w(TAG, "팀 정보 비우기 실패", e) }
@@ -171,6 +182,19 @@ class FirestoreSessionRepository @Inject constructor(
         throw e
     } catch (e: Exception) {
         false
+    }
+
+    /** 서버의 내 `users.teamId`. 읽지 못하면 null(알리지 않음). */
+    private suspend fun serverTeamIdOf(uid: String): String? = try {
+        withTimeout(CREATE_TIMEOUT_MS) {
+            firestore.collection(Collections.USERS).document(uid).get(Source.SERVER).await()
+        }.getString(UserFields.TEAM_ID)
+    } catch (e: TimeoutCancellationException) {
+        null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     /** 서버 값 기준으로 내 members 문서가 없으면 true를 낸다. 캐시·대기 쓰기 스냅숏은 건너뛴다. */

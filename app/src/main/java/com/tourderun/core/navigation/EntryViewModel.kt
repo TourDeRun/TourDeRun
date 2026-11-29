@@ -24,6 +24,11 @@ class EntryViewModel @Inject constructor(
 
     fun retry() = session.retry()
 
+    /** TEAM-06 내보내져서 S03으로 옮겨질 때 한 번 보일 안내가 있는지. 보였으면 [consumeKickedNotice]. */
+    val kickedNotice: StateFlow<Boolean> = session.kickedNotice
+
+    fun consumeKickedNotice() = session.consumeKickedNotice()
+
     /** 탈퇴 실패. 탈퇴 창이 사라진 뒤에도 알리려고 앱 전체에서 받는다(RUN-02). */
     val withdrawFailures: Flow<DataError> = accountRepository.withdrawFailures
 

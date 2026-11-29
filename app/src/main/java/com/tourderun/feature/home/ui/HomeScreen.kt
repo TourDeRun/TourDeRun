@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -361,47 +362,53 @@ private fun WeeklyCard(weekly: WeeklySummaryUi, onClick: () -> Unit) {
 }
 
 /**
- * 팀원 기여 막대 하나. [member]가 null이면 "이전 팀원"(나간·내보내진 팀원이 남긴 거리, M-02) 막대다.
+ * 팀원 기여 막대 하나.
  *
  * @property km 기여 거리(km, 단위 없음). 합계와 같은 `Format.teamKm`(소수 한 자리 내림)이라 팀원이 팀보다 많이 달린 것으로 보이지 않는다
- * @property percent 팀 거리 중 몫. 팀원은 [MemberUi.percent](S14와 같은 값), 이전 팀원은 100에서 나머지
+ * @property percent 팀 거리 중 몫([MemberUi.percent], S14와 같은 값)
+ * @property heightFraction 막대 영역 높이 중 이 막대가 차지하는 비율. 가장 많이 달린 팀원이 1
  */
 internal data class MembersChartBar(
-    val member: MemberUi?,
+    val member: MemberUi,
     val distanceM: Long,
     val km: String,
     val percent: Int,
+    val heightFraction: Float,
 )
 
-/** 팀원 기여 카드 값. [bars]는 팀원(기여 순) 다음에 이전 팀원(있으면) 순서. */
+/** 팀원 기여 카드 값. [bars]는 팀원 기여 순. */
 internal data class MembersChart(val totalKm: String, val bars: List<MembersChartBar>)
+
+/** 0km여도 막대 자리가 보이게 하는 최소 비율. */
+internal const val MIN_BAR_FRACTION = 0.04f
+
+/**
+ * 막대 높이 비율. 가장 큰 값([maxM])이 막대 영역을 꽉 채우고(1) 나머지는 거리 비율로 줄인다.
+ * 모두 0km이면 [maxM]이 0이라 전부 최소 비율이다. 결과는 [MIN_BAR_FRACTION]~1.
+ */
+internal fun barFraction(distanceM: Long, maxM: Long): Float {
+    if (maxM <= 0L) return MIN_BAR_FRACTION
+    return (distanceM.coerceAtLeast(0L).toFloat() / maxM).coerceIn(MIN_BAR_FRACTION, 1f)
+}
 
 /**
  * 팀원 목록 → 기여 카드 값 (TEAM-04·EXT-03).
  *
  * - 퍼센트는 다시 계산하지 않고 [MemberUi.percent](`contributionShares`, 최대 나머지 방식)를 쓴다.
- * - 이전 팀원 몫 = 팀 거리 − 지금 팀원 기여 합. 0보다 크면 막대를 하나 더하고, 퍼센트는 100 − 팀원 퍼센트 합이라
- *   보이는 퍼센트의 합이 100이 된다(S14와 같다).
+ * - 나간 팀원 몫("이전 팀원")은 홈에서는 막대로 그리지 않는다(11/29 QA). S14의 "이전 팀원" 줄은 그대로다.
+ * - 막대 높이는 [barFraction]: 막대 영역 높이는 고정이고 가장 많이 달린 팀원이 그 높이를 채운다.
  */
 internal fun membersChart(members: List<MemberUi>, teamDistanceM: Long): MembersChart {
-    val memberBars = members.map { MembersChartBar(it, it.contributionM, Format.teamKm(it.contributionM), it.percent) }
-    val formerM = teamDistanceM - members.sumOf { it.contributionM }
-    val formerBar = if (members.isNotEmpty() && formerM > 0) {
-        MembersChartBar(
-            member = null,
-            distanceM = formerM,
-            km = Format.teamKm(formerM),
-            percent = (100 - members.sumOf { it.percent }).coerceAtLeast(0),
-        )
-    } else {
-        null
+    val maxM = members.maxOfOrNull { it.contributionM } ?: 0L
+    val bars = members.map {
+        MembersChartBar(it, it.contributionM, Format.teamKm(it.contributionM), it.percent, barFraction(it.contributionM, maxM))
     }
-    return MembersChart(totalKm = Format.teamKm(teamDistanceM), bars = memberBars + listOfNotNull(formerBar))
+    return MembersChart(totalKm = Format.teamKm(teamDistanceM), bars = bars)
 }
 
 /**
- * 팀원 누적 기록 세로 막대 + 아바타. 가장 긴 막대가 140dp.
- * 나간 팀원이 남긴 거리가 있으면 회색 "이전 팀원" 막대를 끝에 더한다(S14와 같은 표시).
+ * 팀원 누적 기록 세로 막대 + 아바타. 막대 영역(왕관·거리 글자·막대) 높이는 [TdrSize.memberChartArea]로 고정해서
+ * 기여 거리가 늘어도 아래 아바타가 밀려나지 않는다(11/29 QA).
  */
 @Composable
 private fun TeamCard(team: TeamUi, members: List<MemberUi>, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -435,13 +442,11 @@ private fun MembersChart(members: List<MemberUi>, teamDistanceM: Long) {
     val colors = TdrTheme.colors
     val type = TdrTheme.typography
     val chart = membersChart(members, teamDistanceM)
-    val maxM = chart.bars.maxOfOrNull { it.distanceM }?.coerceAtLeast(1L) ?: 1L
-    val formerName = stringResource(R.string.home_members_former)
     val chartDesc = stringResource(
         R.string.home_members_chart_desc,
         // map은 inline이라 안에서 stringResource를 부를 수 있다 (joinToString 람다는 안 된다)
         chart.bars.map { bar ->
-            stringResource(R.string.home_members_chart_item, bar.member?.nickname ?: formerName, bar.km, bar.percent)
+            stringResource(R.string.home_members_chart_item, bar.member.nickname, bar.km, bar.percent)
         }.joinToString(", "),
     )
     Column(verticalArrangement = Arrangement.spacedBy(TdrSpacing.s35)) {
@@ -455,36 +460,38 @@ private fun MembersChart(members: List<MemberUi>, teamDistanceM: Long) {
         ) {
             chart.bars.forEach { bar ->
                 val m = bar.member
-                // 이전 팀원은 S14처럼 회색, 얼굴은 무표정, 이름은 흐리게
-                val barColor = m?.color ?: TeamColor.GRAY
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (m?.isMvp == true) {
-                        Icon(TdrIcons.Crown, contentDescription = null, tint = colors.mvp, modifier = Modifier.padding(bottom = TdrSpacing.s05).size(TdrSize.iconSm))
+                    // 막대 영역: 높이 고정. 왕관 자리는 늘 비워 둬서 팀원끼리 막대 비율이 맞는다
+                    Column(Modifier.height(TdrSize.memberChartArea), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.padding(bottom = TdrSpacing.s05).size(TdrSize.iconSm)) {
+                            if (m.isMvp) Icon(TdrIcons.Crown, contentDescription = null, tint = colors.mvp, modifier = Modifier.size(TdrSize.iconSm))
+                        }
+                        Text(
+                            bar.km + stringResource(R.string.unit_km),
+                            style = type.label.copy(fontWeight = FontWeight.ExtraBold),
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(bottom = TdrSpacing.s1),
+                        )
+                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                            Box(
+                                Modifier
+                                    .width(40.dp)
+                                    .fillMaxHeight(bar.heightFraction)
+                                    .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
+                                    .background(m.color.color),
+                            )
+                        }
                     }
-                    Text(
-                        bar.km + stringResource(R.string.unit_km),
-                        style = type.label.copy(fontWeight = FontWeight.ExtraBold),
-                        color = if (m == null) colors.inkMuted else Color.Unspecified,
-                        modifier = Modifier.padding(bottom = TdrSpacing.s1),
-                    )
-                    Box(
-                        Modifier
-                            .width(40.dp)
-                            // 0km여도 막대 자리가 보이게 최소 높이를 둔다.
-                            .height((140f * bar.distanceM / maxM).dp.coerceAtLeast(TdrSpacing.s2))
-                            .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
-                            .background(barColor.color),
-                    )
                     MemberAvatar(
-                        barColor,
+                        m.color,
                         size = 52.dp,
-                        face = if (m == null) MascotFace.Plain else MascotFace.Smile,
+                        face = MascotFace.Smile,
                         modifier = Modifier.padding(top = TdrSpacing.s15),
                     )
                     Text(
-                        m?.nickname ?: formerName,
+                        m.nickname,
                         style = type.label.copy(fontWeight = FontWeight.Bold),
-                        color = if (m == null) colors.inkMuted else Color.Unspecified,
                         maxLines = 1,
                         modifier = Modifier.padding(top = TdrSpacing.s1),
                     )
@@ -497,11 +504,11 @@ private fun MembersChart(members: List<MemberUi>, teamDistanceM: Long) {
     }
 }
 
-@Preview(name = "팀 카드 · 이전 팀원 있음", widthDp = 390)
+@Preview(name = "팀 카드 · 이전 팀원 몫은 막대 없음", widthDp = 390)
 @Composable
 private fun TeamCardFormerPreview() {
     TdrTheme {
-        // 팀 거리 66.8km 중 두 명이 50.8km, 나간 팀원이 16.0km
+        // 팀 거리 66.8km 중 두 명이 50.8km, 나간 팀원 16.0km는 홈에 막대로 그리지 않는다
         TeamCard(
             team = PreviewSamples.team.copy(memberCount = 2, distanceM = 66_800),
             members = listOf(

@@ -27,8 +27,13 @@ sealed interface RunScreenUiState {
 
     /**
      * @property tooShortPrompt 종료를 눌렀는데 M-05 기준 미달이라 "계속 달리기 / 저장 없이 종료" 확인 창을 띄운다.
+     * @property finishPrompt 종료를 눌렀고 기준을 넘어서 "러닝을 종료할까요?" 확인 창을 띄운다(11/29 QA).
      */
-    data class Running(val running: RunningUiState, val tooShortPrompt: Boolean = false) : RunScreenUiState
+    data class Running(
+        val running: RunningUiState,
+        val tooShortPrompt: Boolean = false,
+        val finishPrompt: Boolean = false,
+    ) : RunScreenUiState
 
     /** 종료했지만 아직 저장·정리되지 않은 러닝(결과 화면을 닫았거나 앱을 다시 연 경우). 기준 미달은 [Running.tooShortPrompt]로 보인다. */
     data class Finished(val distanceM: Double, val movingSec: Long) : RunScreenUiState
@@ -69,11 +74,54 @@ fun runningUiState(state: RunState, team: MyTeam, path: List<LatLngValue>): Runn
     )
 }
 
+/** S09 종료 버튼을 눌렀을 때 띄우는 확인 창. */
+enum class StopPrompt {
+    NONE,
+
+    /** M-05 기준 미달: "너무 짧아 저장되지 않아요" (계속 달리기 / 저장 없이 종료). */
+    TOO_SHORT,
+
+    /** 기준을 넘음: "러닝을 종료할까요?" (계속 달리기 / 종료). */
+    CONFIRM_FINISH,
+}
+
 /**
- * 매니저 상태 + 내 팀 + 미니 지도 경로 + 짧은 러닝 확인 창 여부 → 러닝 화면 상태.
- * 확인 창은 일시정지 중에만 보인다. 기준 미달인 채 종료돼 있으면(앱 재시작 복구 등) 항상 확인 창을 띄운다.
+ * 종료 버튼 → 띄울 확인 창. 종료 버튼은 일시정지 중에만 켜지므로 일시정지가 아니면 [StopPrompt.NONE].
+ * 바로 종료하지 않고 항상 창을 먼저 띄운다(기준을 넘으면 [StopPrompt.CONFIRM_FINISH], 11/29 QA).
  */
-fun runScreenUiState(state: RunState, team: MyTeam?, path: List<LatLngValue>, tooShortPrompt: Boolean): RunScreenUiState {
+fun stopPromptOnStop(state: RunState): StopPrompt = when {
+    state.phase != RunPhase.PAUSED -> StopPrompt.NONE
+    isTooShortToSave(state.distanceM, state.movingSec) -> StopPrompt.TOO_SHORT
+    else -> StopPrompt.CONFIRM_FINISH
+}
+
+/** 확인 창의 "계속 달리기"를 눌렀을 때 할 일. */
+enum class ContinueAction {
+    /** 창만 닫고 일시정지 그대로. 사용자가 ▶를 눌러야 이어진다(11/29 QA). */
+    STAY_PAUSED,
+
+    /** 측정을 다시 시작한다(권한 확인 후). 기준 미달인 채 종료돼 있던 러닝(앱 재시작 복구)은 일시정지로 되돌릴 수 없어서다. */
+    RESUME,
+}
+
+/** "계속 달리기" → 할 일. 일시정지 중이면 그대로 두고, 종료(FINISHED) 상태로 복구된 러닝만 다시 시작한다. */
+fun continueActionFor(phase: RunPhase): ContinueAction =
+    if (phase == RunPhase.FINISHED) ContinueAction.RESUME else ContinueAction.STAY_PAUSED
+
+/**
+ * 매니저 상태 + 내 팀 + 미니 지도 경로 + 종료 확인 창 → 러닝 화면 상태.
+ * 확인 창은 일시정지 중에만 보인다. 기준 미달인 채 종료돼 있으면(앱 재시작 복구 등) 항상 짧은 러닝 확인 창을 띄운다.
+ *
+ * @param openingResult 이 화면에서 종료를 확인해 결과 화면(S10)으로 넘어가는 중. 종료(FINISHED)가 됐어도 "저장하지 않은 러닝"
+ *   화면을 그리지 않고 일시정지 화면을 그대로 둔다(그 화면이 화면 전환 동안 잠깐 보이던 문제, 11/29 QA)
+ */
+fun runScreenUiState(
+    state: RunState,
+    team: MyTeam?,
+    path: List<LatLngValue>,
+    prompt: StopPrompt,
+    openingResult: Boolean = false,
+): RunScreenUiState {
     val runTeam = team ?: NO_TEAM
     return when {
         state.phase == RunPhase.IDLE && team == null -> RunScreenUiState.NoTeam
@@ -82,6 +130,8 @@ fun runScreenUiState(state: RunState, team: MyTeam?, path: List<LatLngValue>, to
             team.season,
         )
         state.phase == RunPhase.COUNTDOWN -> RunScreenUiState.Countdown(state.countdownSec)
+        state.phase == RunPhase.FINISHED && openingResult ->
+            RunScreenUiState.Running(runningUiState(state, runTeam, path).copy(isPaused = true))
         // 앱을 다시 열었더니 기준 미달인 채 종료돼 있으면(복구 등) 측정 화면 위에 같은 확인 창을 띄운다.
         state.phase == RunPhase.FINISHED && isTooShortToSave(state.distanceM, state.movingSec) ->
             RunScreenUiState.Running(runningUiState(state, runTeam, path).copy(isPaused = true), tooShortPrompt = true)
@@ -89,7 +139,8 @@ fun runScreenUiState(state: RunState, team: MyTeam?, path: List<LatLngValue>, to
         // 측정 중에 팀 정보가 사라지면(팀에서 내보내짐 등) 이번 러닝 거리만 보인다.
         else -> RunScreenUiState.Running(
             runningUiState(state, runTeam, path),
-            tooShortPrompt = tooShortPrompt && state.phase == RunPhase.PAUSED,
+            tooShortPrompt = prompt == StopPrompt.TOO_SHORT && state.phase == RunPhase.PAUSED,
+            finishPrompt = prompt == StopPrompt.CONFIRM_FINISH && state.phase == RunPhase.PAUSED,
         )
     }
 }

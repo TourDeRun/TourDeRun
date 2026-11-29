@@ -1,5 +1,6 @@
 package com.tourderun.core.data.team
 
+import com.tourderun.core.data.card.cardWrite
 import com.tourderun.core.data.firestore.Collections
 import com.tourderun.core.data.firestore.DocWrite
 import com.tourderun.core.data.firestore.FieldOp
@@ -20,6 +21,10 @@ const val NEW_TEAM_SEASON = 1
  * 2. `teams/{teamId}/members/{uid}` 생성: 닉네임, 팀장, 가입 시각, 초대 코드, 기여 0, 본 도착 0, lastRunId null
  * 3. `inviteCodes/{inviteCode}` 생성: 팀 ID, 만든 시각
  * 4. `users/{uid}` 수정: 소속 팀
+ * 5. (서울 카드가 없으면) `users/{uid}` set merge: `cards.seoul` (#111). update에 카드를 섞으면 `cards` 맵 전체가
+ *    바뀌어 가진 카드가 지워지므로 [cardWrite]로 따로 쓴다
+ *
+ * @param cardCityIds 같이 줄 카드(`seoulCardIds()` 결과). 비면 카드 쓰기 없음
  */
 fun teamCreatePlan(
     uid: String,
@@ -29,6 +34,7 @@ fun teamCreatePlan(
     icon: Int,
     color: Int,
     inviteCode: String,
+    cardCityIds: List<String> = emptyList(),
 ): List<DocWrite> {
     val team = DocWrite(
         path = "${Collections.TEAMS}/$teamId",
@@ -74,5 +80,5 @@ fun teamCreatePlan(
         fields = mapOf(UserFields.TEAM_ID to teamId),
     )
 
-    return listOf(team, member, code, user)
+    return listOfNotNull(team, member, code, user, cardWrite(uid, cardCityIds, name))
 }

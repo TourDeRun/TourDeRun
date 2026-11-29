@@ -47,4 +47,6 @@ object TdrSize {
     val runButtonSm = 56.dp
     /** 줄 끝 화살표·작은 버튼 안 아이콘. */
     val iconSm = 18.dp
+    /** 홈 팀원 카드의 막대 영역(왕관·거리 글자·막대) 높이. 가장 많이 달린 팀원의 막대가 이 영역을 채운다. */
+    val memberChartArea = 140.dp
 }
