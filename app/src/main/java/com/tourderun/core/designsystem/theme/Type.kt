@@ -1,18 +1,37 @@
 package com.tourderun.core.designsystem.theme
 
+import com.tourderun.R
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 /**
- * 디자인 시스템 타이포 토큰 (tokens.json type.groups).
- * 서체는 Pretendard가 기준이지만 아직 폰트 파일을 넣지 않아 시스템 기본(한글은 Noto Sans KR 계열)을 쓴다.
- * TODO(UI-01): Pretendard 폰트 리소스를 넣으면 [TdrFontFamily]만 바꾼다.
+ * 디자인 시스템 타이포 토큰 (tokens.json type.groups). 서체는 Pretendard(UI-01).
+ *
+ * 가변 폰트 파일 하나(`res/font/pretendard_variable.ttf`, SIL OFL 1.1, 라이선스는 `assets/licenses/pretendard_OFL.txt`)에서
+ * 화면이 쓰는 굵기(400·500·600·700·800)를 `wght` 축으로 골라 쓴다. 굵기별 파일 5개(약 13MB)보다 작다.
  */
-val TdrFontFamily: FontFamily = FontFamily.Default
+val TdrFontFamily: FontFamily = FontFamily(
+    pretendard(FontWeight.Normal),
+    pretendard(FontWeight.Medium),
+    pretendard(FontWeight.SemiBold),
+    pretendard(FontWeight.Bold),
+    pretendard(FontWeight.ExtraBold),
+)
+
+// 가변 폰트 굵기 지정(FontVariation)은 아직 실험 API다. minSdk 26부터 지원돼 그대로 쓴다.
+@OptIn(ExperimentalTextApi::class)
+private fun pretendard(weight: FontWeight) = Font(
+    resId = R.font.pretendard_variable,
+    weight = weight,
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
+)
 
 private fun style(size: Int, line: Int, weight: FontWeight, letterSpacing: Double = 0.0) = TextStyle(
     fontFamily = TdrFontFamily,

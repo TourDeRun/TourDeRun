@@ -3,16 +3,40 @@ package com.tourderun.core.designsystem.theme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.TextStyle
 
 private val LocalTdrColors = staticCompositionLocalOf { LightTdrColors }
 private val LocalTdrTypography = staticCompositionLocalOf { TdrTypography() }
 private val DefaultTypography = TdrTypography()
+
+/** Material3 컴포넌트(메뉴 항목, 입력 칸 라벨 등)가 직접 읽는 글꼴도 Pretendard로 맞춘다(UI-01). 크기·굵기는 Material 기본값. */
+private val MaterialTypography: Typography = Typography().run {
+    fun TextStyle.pretendard() = copy(fontFamily = TdrFontFamily)
+    Typography(
+        displayLarge = displayLarge.pretendard(),
+        displayMedium = displayMedium.pretendard(),
+        displaySmall = displaySmall.pretendard(),
+        headlineLarge = headlineLarge.pretendard(),
+        headlineMedium = headlineMedium.pretendard(),
+        headlineSmall = headlineSmall.pretendard(),
+        titleLarge = titleLarge.pretendard(),
+        titleMedium = titleMedium.pretendard(),
+        titleSmall = titleSmall.pretendard(),
+        bodyLarge = bodyLarge.pretendard(),
+        bodyMedium = bodyMedium.pretendard(),
+        bodySmall = bodySmall.pretendard(),
+        labelLarge = labelLarge.pretendard(),
+        labelMedium = labelMedium.pretendard(),
+        labelSmall = labelSmall.pretendard(),
+    )
+}
 
 /**
  * 앱 테마. 화면은 [TdrTheme.colors], [TdrTheme.typography]로 토큰을 읽는다.
@@ -64,7 +88,7 @@ fun TdrTheme(
         LocalTdrColors provides colors,
         LocalTdrTypography provides DefaultTypography,
     ) {
-        MaterialTheme(colorScheme = scheme) {
+        MaterialTheme(colorScheme = scheme, typography = MaterialTypography) {
             // 글자색은 스타일이 아니라 LocalContentColor로 준다. 그래야 Surface(contentColor) 안에서 바뀐다.
             CompositionLocalProvider(LocalContentColor provides colors.ink) {
                 ProvideTextStyle(DefaultTypography.body, content)
