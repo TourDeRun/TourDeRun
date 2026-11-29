@@ -28,9 +28,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface JoinTeamAction {
     data class CodeChanged(val value: String) : JoinTeamAction
@@ -106,7 +108,13 @@ class JoinTeamViewModel @Inject constructor(
             teamRepository.joinTeam(uid = user.uid, nickname = user.nickname, code = current.code)
                 .onSuccess { outcome ->
                     when (outcome) {
-                        is JoinOutcome.Joined -> _events.trySend(JoinTeamEvent.Joined)
+                        is JoinOutcome.Joined -> {
+                            // 트랜잭션 쓰기는 로컬 캐시에 먼저 반영되지 않아서, 커밋 직후에는 세션이 아직 NoTeam이다.
+                            // 이대로 홈으로 가면 진입 흐름(followEntryStage)이 S03으로 되돌리고, 세션이 Ready가 돼도
+                            // S03에서는 홈으로 옮기지 않아 앱을 다시 켜야 홈이 나왔다. 세션이 새 팀을 받을 때까지 기다린다.
+                            awaitSessionTeam(session.state, outcome.teamId)
+                            _events.trySend(JoinTeamEvent.Joined)
+                        }
                         is JoinOutcome.Rejected -> _uiState.update {
                             it.copy(isSubmitting = false, errorRes = rejectionRes(outcome.reason))
                         }
@@ -121,6 +129,21 @@ class JoinTeamViewModel @Inject constructor(
         }
     }
 }
+
+/** 참여 뒤 세션이 새 팀을 받기를 기다리는 최대 시간. 넘으면 기다리지 않고 홈으로 간다(전과 같은 동작). */
+internal const val JOIN_SESSION_WAIT_MS = 10_000L
+
+/**
+ * 세션이 [teamId] 팀의 [SessionState.Ready]가 될 때까지 기다린다(TEAM-03).
+ * [timeoutMs] 안에 되면 true, 아니면 false.
+ */
+internal suspend fun awaitSessionTeam(
+    state: Flow<SessionState>,
+    teamId: String,
+    timeoutMs: Long = JOIN_SESSION_WAIT_MS,
+): Boolean = withTimeoutOrNull(timeoutMs) {
+    state.first { it is SessionState.Ready && it.teamId == teamId }
+} != null
 
 /** 팀 문서 → S05 미리 보기. 스테이지는 팀 거리로 계산한다(저장하지 않음). */
 internal fun joinPreviewUi(team: TeamDto): JoinTeamPreviewUi {
