@@ -5,7 +5,7 @@ data class Landmark(val name: String, val description: String)
 
 /**
  * 지역 카드 글 콘텐츠 (M-07). 도시 이름(한글)·좌표·순서는 경로 데이터(`Season1Route`)를 쓰고,
- * 여기에는 카드에만 필요한 글만 둔다. 대표 사진은 이용 조건을 확인한 뒤 앱의 drawable로 넣는다.
+ * 여기에는 카드에만 필요한 글만 둔다. 대표 사진은 앱에 있다(`res/drawable-nodpi/region_<도시 ID>.webp`, `regionPhotoRes`).
  *
  * @property photoCredit 사진 출처 표기. 사진이 정해지기 전에는 null(화면은 출처 줄을 숨긴다)
  */
@@ -21,7 +21,7 @@ data class RegionCardContent(
  * 시즌 1 경로 8개 도시의 카드 콘텐츠. 순서는 경로 순서(서울 출발 → 부산)와 같다.
  *
  * 소개는 2~3문장, 랜드마크는 2~3곳(기능 명세 11장 EXT-01).
- * TODO(EXT-01): 지자체·관광 공식 자료로 사실을 한 번 더 확인하고, 사진과 출처를 채운다.
+ * TODO(EXT-01): 지자체·관광 공식 자료로 사실을 한 번 더 확인하고, 사진 출처([RegionCardContent.photoCredit])를 채운다.
  */
 object RegionCards {
     val all: List<RegionCardContent> = listOf(

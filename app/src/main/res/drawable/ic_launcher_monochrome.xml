@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  테마 아이콘(Android 13+) 단색 레이어. 시스템이 알파만 보고 색을 입히므로
+  얼굴·머리띠 끈을 채우고 눈은 구멍(evenOdd)으로 뺀다. 좌표는 ic_launcher_foreground와 같다.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="300"
+    android:viewportHeight="300">
+    <group
+        android:translateX="50"
+        android:translateY="50">
+        <group
+            android:scaleX="1.44"
+            android:scaleY="1.44"
+            android:translateX="28"
+            android:translateY="34">
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M80,46 L97,35 L93,47 Z M80,48 L95,54 L88,58 Z" />
+            <path
+                android:fillColor="#FFFFFF"
+                android:fillType="evenOdd"
+                android:pathData="M16,56 a34,31 0 1,0 68,0 a34,31 0 1,0 -68,0 Z M36.2,61 a3.8,5.2 0 1,0 7.6,0 a3.8,5.2 0 1,0 -7.6,0 Z M56.2,61 a3.8,5.2 0 1,0 7.6,0 a3.8,5.2 0 1,0 -7.6,0 Z" />
+        </group>
+    </group>
+</vector>

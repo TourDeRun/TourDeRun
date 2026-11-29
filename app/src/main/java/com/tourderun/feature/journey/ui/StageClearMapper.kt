@@ -50,5 +50,6 @@ fun earnedCardUi(cityId: String, route: Route): EarnedCardUi? {
         cityNameEn = content.nameEn,
         index = index + 1,
         total = route.cities.size,
+        cityId = cityId,
     )
 }

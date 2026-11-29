@@ -262,6 +262,7 @@
     <string name="clear_cards_got">지역 카드 %1$d장을 얻었어요</string>
     <string name="clear_view_card">카드 보기</string>
     <string name="card_photo_placeholder">대표 사진</string>
+    <string name="card_photo_desc">%1$s 대표 사진</string>
 
     <!-- S11 내 기록 -->
     <string name="records_title">내 기록</string>
